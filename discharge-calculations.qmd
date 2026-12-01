@@ -1,0 +1,313 @@
+---
+title: "Calculating Discharge from Salt Slugs"
+author: "Jaedon D. Swanson"
+format: html
+---
+
+# Slug Discharge Calculations
+
+Discharge is computed from salt-slug breakthrough curves in `Slugs/*.csv` using the trapezoidal 0th-moment method from `tracer_discharge.xlsx` (`INJ Q1`–`INJ Q4`):
+
+- **Background-corrected conductivity** ($\mu\text{S cm}^{-1}$): $\Delta\text{EC}(t) = \max(\text{EC}(t) - \text{EC}_{\text{bg}},\, 0)$
+- **Background-corrected NaCl concentration** ($\text{mg L}^{-1}$): $C(t) = \Delta\text{EC}(t) / 2$
+- **0th moment** ($\text{mg L}^{-1}\text{ s}$): $M_0 = \sum_{i=2}^{n} \frac{C_{i-1} + C_i}{2}\,(t_i - t_{i-1})$
+- **Discharge** ($\text{L s}^{-1}$): $Q = \dfrac{\text{salt mass (g)}}{M_0 / 1000}$
+- **Modal velocity** ($\text{m s}^{-1}$): $v_{\text{modal}} = \dfrac{\text{reach length (m)}}{t_{\text{peak}} - t_{\text{start}}}$ (from `tracer_discharge.xlsx` cell `B11`)
+
+Reach length does not enter $Q$ directly by conservation of mass (dispersion lowers peak concentration while lengthening the tail, keeping the 0th moment $M_0$ constant), but it is recorded for modal velocity and to verify the reach is long enough for complete lateral mixing.
+
+```{r}
+#| label: slug-discharge-setup
+#| message: false
+
+library(readr)
+library(dplyr)
+library(tidyr)
+library(lubridate)
+library(stringr)
+library(purrr)
+library(tibble)
+
+# ---------------------------------------------------------------------------
+# Configuration — edit these values to change paths, timezone, or calibration
+# ---------------------------------------------------------------------------
+SLUGS_DIR       <- "Slugs"          # Folder containing exported HOBO *.csv files
+KEY_FILE        <- "discharge.csv"  # Key table (inputs read from & results written back here)
+LOGGER_TZ       <- "Etc/GMT+5"      # Fixed UTC-5 matching HOBO "GMT-05:00" header (POSIX sign is inverted)
+COND_PER_MG_L   <- 2                # Calibration from tracer_discharge.xlsx: conc (mg/L) = cond (uS/cm) / 2
+OUTPUT_DECIMALS <- 4                # Rounding precision for modal_v_ms and discharge written to KEY_FILE
+
+# ---------------------------------------------------------------------------
+# 1. HOBO Logger Ingestion
+# ---------------------------------------------------------------------------
+
+#' Read one HOBO conductivity CSV export.
+#' Skips the "Plot Title:" banner on line 1, drops logger event rows without
+#' conductivity values, and reconstructs sub-minute timestamps if Excel stripped
+#' seconds when the CSV was saved.
+read_hobo_slug <- function(path, tz = LOGGER_TZ) {
+  plot_line  <- read_lines(path, n_max = 1)
+  plot_title <- str_trim(str_remove_all(plot_line, '^"?Plot Title:\\s*|"|,+$'))
+
+  # Read all columns as text first so varying HOBO event columns never fail type guessing.
+  raw <- read_csv(
+    path,
+    skip = 1,
+    col_types = cols(.default = col_character()),
+    show_col_types = FALSE,
+    name_repair = "minimal"
+  )
+
+  time_col <- names(raw)[str_detect(names(raw), "^Date Time")][1]
+  cond_col <- names(raw)[str_detect(names(raw), "μS/cm|uS/cm|Full Range")][1]
+  if (is.na(time_col) || is.na(cond_col)) {
+    stop("Could not locate Date Time or conductivity column in: ", path)
+  }
+
+  df <- tibble(
+    file       = basename(path),
+    plot_title = plot_title,
+    raw_time   = raw[[time_col]],
+    cond       = suppressWarnings(as.numeric(raw[[cond_col]]))
+  ) |>
+    filter(!is.na(raw_time), !is.na(cond))
+
+  has_seconds <- any(str_detect(df$raw_time, ":\\d{2}:\\d{2}"))
+
+  df <- df |>
+    mutate(
+      timestamp = parse_date_time(
+        raw_time,
+        orders = c("mdy IMS p", "mdY IMS p", "mdY HM", "mdy HM", "Ymd HMS", "Ymd HM"),
+        tz = tz
+      )
+    )
+
+  # If Excel truncated timestamps to HH:MM, space rows evenly within each minute.
+  if (!has_seconds) {
+    df <- df |>
+      group_by(timestamp) |>
+      mutate(timestamp = timestamp + (row_number() - 1) * (60 / n())) |>
+      ungroup()
+  }
+
+  arrange(df, timestamp)
+}
+
+# ---------------------------------------------------------------------------
+# 2. Key Parsing & Time-Window Matching
+# ---------------------------------------------------------------------------
+
+#' Parse date strings from the key file (supports m/d/yy, mmddyyyy, yyyy-mm-dd).
+parse_key_date <- function(date_str) {
+  d <- str_trim(as.character(date_str))
+  # Zero-pad 7-digit dates in case Excel dropped a leading zero (e.g., 5222026 -> 05222026).
+  d <- if_else(str_detect(d, "^\\d{7}$"), str_pad(d, width = 8, pad = "0"), d)
+  as_date(parse_date_time(d, orders = c("mdY", "mdy", "Ymd")))
+}
+
+#' Combine a parsed key date with a start/end time string (or parse full datetime).
+parse_key_datetime <- function(date_val, time_str, tz = LOGGER_TZ) {
+  t_str    <- str_trim(as.character(time_str))
+  has_date <- str_detect(t_str, "\\d{4}[-/]\\d{1,2}|\\d{1,2}/\\d{1,2}/\\d{2,4}")
+
+  if (has_date) {
+    return(parse_date_time(
+      t_str,
+      orders = c("Ymd HMS", "Ymd HM", "mdY HMS", "mdY HM", "mdy IMS p", "mdY IMS p"),
+      tz = tz
+    ))
+  }
+
+  parse_date_time(
+    paste(format(date_val, "%Y-%m-%d"), t_str),
+    orders = c("Ymd HMS", "Ymd HM", "Ymd IMS p", "Ymd IM p"),
+    tz = tz
+  )
+}
+
+#' Normalize user-supplied columns in the key table into typed analysis fields.
+#' Supports optional `background_cond` (override) and `file` (filename hint) columns.
+parse_discharge_key <- function(key_raw, tz = LOGGER_TZ) {
+  mass_col   <- intersect(c("salt_mass_g", "salt_mass", "slug_mass"), names(key_raw))[1]
+  length_col <- intersect(c("length (m)", "length_m", "reach_length_m", "length"), names(key_raw))[1]
+
+  if (is.na(mass_col)) {
+    stop(KEY_FILE, " must contain a salt mass column (e.g., salt_mass_g).")
+  }
+
+  key_raw |>
+    mutate(
+      parsed_date = parse_key_date(date),
+      start_dt    = map2(parsed_date, slug_start, parse_key_datetime, tz = tz) |> list_c(),
+      end_dt      = map2(parsed_date, slug_end,   parse_key_datetime, tz = tz) |> list_c(),
+      # Handle slugs that cross midnight (end time earlier than start time).
+      end_dt      = if_else(end_dt < start_dt, end_dt + days(1), end_dt),
+      salt_mass_g = suppressWarnings(as.numeric(.data[[mass_col]])),
+      length_m    = if (!is.na(length_col)) suppressWarnings(as.numeric(.data[[length_col]])) else NA_real_,
+      bg_override = if ("background_cond" %in% names(key_raw)) suppressWarnings(as.numeric(background_cond)) else NA_real_,
+      file_hint   = if ("file" %in% names(key_raw)) file else NA_character_
+    )
+}
+
+#' Extract HOBO conductivity rows for one slug window [start_dt, end_dt].
+#' Matches primarily by timestamp so one CSV can hold multiple slugs. If multiple
+#' CSVs overlap the same window, `file_hint` and site tokens in filename/title break ties.
+match_slug_window <- function(slug_data, start_dt, end_dt, location, sample_id, file_hint = NA_character_) {
+  window_df <- slug_data |>
+    filter(timestamp >= start_dt, timestamp <= end_dt)
+
+  if (nrow(window_df) == 0) {
+    warning("No conductivity data found between ", start_dt, " and ", end_dt, " for ", sample_id)
+    return(window_df)
+  }
+
+  candidates <- unique(window_df$file)
+
+  if (!is.na(file_hint) && nzchar(str_trim(file_hint))) {
+    hint_matches <- candidates[str_detect(tolower(candidates), fixed(tolower(str_trim(file_hint))))]
+    if (length(hint_matches) >= 1) candidates <- hint_matches
+  }
+
+  if (length(candidates) > 1) {
+    site_tokens <- c(location, sample_id) |>
+      tolower() |>
+      str_remove_all("\\d{8}") |>
+      str_split("[^a-z0-9]+") |>
+      unlist() |>
+      unique()
+    site_tokens <- site_tokens[!is.na(site_tokens) & nchar(site_tokens) >= 2]
+
+    scores <- if (length(site_tokens) == 0) {
+      rep(0L, length(candidates))
+    } else {
+      map_int(candidates, function(f) {
+        meta_txt <- tolower(paste(f, first(window_df$plot_title[window_df$file == f])))
+        sum(str_detect(meta_txt, fixed(site_tokens)))
+      })
+    }
+
+    best_file <- candidates[which.max(scores)]
+    if (sum(scores == max(scores)) > 1) {
+      warning("Multiple slug files overlap ", start_dt, " to ", end_dt, " for ", sample_id, "; using ", best_file)
+    }
+    candidates <- best_file
+  }
+
+  window_df |>
+    filter(file == candidates[1]) |>
+    arrange(timestamp)
+}
+
+# ---------------------------------------------------------------------------
+# 3. Breakthrough-Curve Integration (tracer_discharge.xlsx)
+# ---------------------------------------------------------------------------
+
+#' Compute discharge (L/s) and modal velocity (m/s) for a matched slug window.
+calc_slug_discharge <- function(timestamp, cond, salt_mass_g, length_m = NA_real_,
+                                background_cond = NA_real_, cond_per_mg_L = COND_PER_MG_L) {
+  empty_result <- tibble(
+    n_points        = length(cond),
+    background_cond = NA_real_,
+    peak_cond       = NA_real_,
+    t_peak_sec      = NA_real_,
+    modal_v_ms      = NA_real_,
+    zeroth_moment   = NA_real_,
+    discharge_Ls    = NA_real_
+  )
+  if (length(cond) < 2 || is.na(salt_mass_g) || salt_mass_g <= 0) {
+    return(empty_result)
+  }
+
+  ord       <- order(timestamp)
+  timestamp <- timestamp[ord]
+  cond      <- cond[ord]
+
+  # Default background to the first reading at slug_start (matches B6 = B20 in tracer_discharge.xlsx).
+  bg            <- if (is.na(background_cond)) cond[1] else background_cond
+  bkg_corr_cond <- pmax(cond - bg, 0)
+  bkg_corr_conc <- bkg_corr_cond / cond_per_mg_L
+  t_sec         <- as.numeric(difftime(timestamp, timestamp[1], units = "secs"))
+
+  peak_cond  <- max(bkg_corr_cond, na.rm = TRUE)
+  t_peak_sec <- if (peak_cond > 0) max(t_sec[bkg_corr_cond == peak_cond], na.rm = TRUE) else NA_real_
+  modal_v_ms <- if (!is.na(length_m) && length_m > 0 && !is.na(t_peak_sec) && t_peak_sec > 0) {
+    length_m / t_peak_sec
+  } else {
+    NA_real_
+  }
+
+  # Trapezoidal integration of C(t) dt -> zeroth moment (mg * s / L), then Q = mass_g / (M0 / 1000).
+  dt            <- diff(t_sec)
+  avg_conc      <- (bkg_corr_conc[-length(bkg_corr_conc)] + bkg_corr_conc[-1]) / 2
+  zeroth_moment <- sum(avg_conc * dt, na.rm = TRUE)
+  discharge_Ls  <- if (zeroth_moment > 0) salt_mass_g / (zeroth_moment / 1000) else NA_real_
+
+  tibble(
+    n_points        = length(cond),
+    background_cond = bg,
+    peak_cond       = peak_cond,
+    t_peak_sec      = t_peak_sec,
+    modal_v_ms      = modal_v_ms,
+    zeroth_moment   = zeroth_moment,
+    discharge_Ls    = discharge_Ls
+  )
+}
+```
+
+```{r}
+#| label: calculate-discharge
+
+# Load all HOBO CSVs from Slugs/ (subfolders such as Slugs/HOBO/ are ignored).
+slug_files <- list.files(SLUGS_DIR, pattern = "\\.csv$", full.names = TRUE)
+slug_data  <- map_dfr(slug_files, read_hobo_slug)
+
+# Read the key table as raw strings to preserve user formatting when writing results back.
+key_raw <- read_csv(
+  KEY_FILE,
+  col_types = cols(.default = col_character()),
+  show_col_types = FALSE
+) |>
+  filter(!if_all(everything(), ~ is.na(.x) | !nzchar(str_trim(.x))))
+
+if (nrow(key_raw) == 0) {
+  message(KEY_FILE, " currently has 0 entries. Add rows to compute discharge.")
+} else {
+  # Drop any previously computed output columns before unnesting so reruns are idempotent.
+  computed_cols <- c(
+    "modal_v_ms", "discharge", "n_points", "peak_cond",
+    "t_peak_sec", "zeroth_moment", "discharge_Ls", "matched_file"
+  )
+
+  slug_results <- parse_discharge_key(key_raw) |>
+    select(-any_of(computed_cols)) |>
+    mutate(
+      row_res = pmap(
+        list(start_dt, end_dt, location, sample_id, salt_mass_g, length_m, bg_override, file_hint),
+        function(s_dt, e_dt, loc, sid, mass, len_m, bg, f_hint) {
+          win   <- match_slug_window(slug_data, s_dt, e_dt, loc, sid, f_hint)
+          stats <- calc_slug_discharge(win$timestamp, win$cond, mass, len_m, bg)
+          mutate(stats, matched_file = if (nrow(win) > 0) win$file[1] else NA_character_)
+        }
+      )
+    ) |>
+    unnest(row_res)
+
+  # Print QA/QC summary table for the HTML report.
+  slug_results |>
+    select(
+      location, date = parsed_date, sample_id, matched_file,
+      n_points, length_m, background_cond, peak_cond, t_peak_sec, modal_v_ms, zeroth_moment, discharge_Ls
+    ) |>
+    print(width = Inf)
+
+  # Append/refresh modal_v_ms and discharge directly in discharge.csv.
+  key_out <- key_raw |>
+    mutate(
+      modal_v_ms = round(slug_results$modal_v_ms, OUTPUT_DECIMALS),
+      discharge  = round(slug_results$discharge_Ls, OUTPUT_DECIMALS)
+    )
+
+  write_csv(key_out, KEY_FILE)
+}
+```
