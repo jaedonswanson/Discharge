@@ -2,13 +2,13 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.10.18">
+<meta name="generator" content="quarto-1.11.9">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Jaedon D. Swanson">
 
-<title>Modeling-Discharge</title>
+<title>Modeling Continuous Discharge from USGS Gages</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -68,27 +68,75 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="Modeling-Discharge_files/libs/clipboard/clipboard.min.js"></script>
 <script src="Modeling-Discharge_files/libs/quarto-html/quarto.js" type="module"></script>
 <script src="Modeling-Discharge_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="Modeling-Discharge_files/libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
 <script src="Modeling-Discharge_files/libs/quarto-html/popper.min.js"></script>
 <script src="Modeling-Discharge_files/libs/quarto-html/tippy.umd.min.js"></script>
 <script src="Modeling-Discharge_files/libs/quarto-html/anchor.min.js"></script>
 <link href="Modeling-Discharge_files/libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="Modeling-Discharge_files/libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="Modeling-Discharge_files/libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="Modeling-Discharge_files/libs/bootstrap/bootstrap.min.js"></script>
 <link href="Modeling-Discharge_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="Modeling-Discharge_files/libs/bootstrap/bootstrap-917079515d91bccb85b543faf8aa8bb6.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="Modeling-Discharge_files/libs/bootstrap/bootstrap-7a1ba01e1618e08d8f307002997fc2d6.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 </head>
 
-<body class="fullcontent quarto-light">
+<body class="quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
 
 <div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
-
-<main class="content" id="quarto-document-content">
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+  <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a>
+  <ul class="collapse">
+  <li><a href="#usgs-gage-pairings" id="toc-usgs-gage-pairings" class="nav-link" data-scroll-target="#usgs-gage-pairings">USGS Gage Pairings</a></li>
+  </ul></li>
+  <li><a href="#load-slug-discharge-usgs-data" id="toc-load-slug-discharge-usgs-data" class="nav-link" data-scroll-target="#load-slug-discharge-usgs-data">1. Load Slug Discharge &amp; USGS Data</a></li>
+  <li><a href="#match-slug-windows-to-usgs-discharge" id="toc-match-slug-windows-to-usgs-discharge" class="nav-link" data-scroll-target="#match-slug-windows-to-usgs-discharge">2. Match Slug Windows to USGS Discharge</a></li>
+  <li><a href="#linear-power-law-models" id="toc-linear-power-law-models" class="nav-link" data-scroll-target="#linear-power-law-models">3. Linear &amp; Power-Law Models</a>
+  <ul class="collapse">
+  <li><a href="#regression-plots" id="toc-regression-plots" class="nav-link" data-scroll-target="#regression-plots">Regression Plots</a></li>
+  </ul></li>
+  <li><a href="#continuous-discharge-prediction" id="toc-continuous-discharge-prediction" class="nav-link" data-scroll-target="#continuous-discharge-prediction">4. Continuous Discharge Prediction</a></li>
+  </ul>
+</nav>
+</div>
+<main class="content" id="quarto-document-content" tabindex="-1">
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Modeling-Discharge</h1>
+<h1 class="title">Modeling Continuous Discharge from USGS Gages</h1>
 </div>
 
 
@@ -111,30 +159,654 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="usgs-sites" class="level1">
-<h1>USGS Sites</h1>
-<div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(dataRetrieval)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</div>
-<section id="elmwood" class="level2">
-<h2 class="anchored" data-anchor-id="elmwood">Elmwood</h2>
-<p>The closest USGS sensor to my sites in Elmwood Park is Little Papillion Creek at Ak-Sar-Ben at Omaha</p>
-<div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>usgs_elmwood <span class="ot">&lt;-</span> <span class="st">"USGS-06610765"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</div>
-</section>
-<section id="glacier-creek-preserve" class="level2">
-<h2 class="anchored" data-anchor-id="glacier-creek-preserve">Glacier Creek Preserve</h2>
-<p>For Glacier Creek Preserve there are two sites that monitor discharge that are relatively equidistant from my site.</p>
+<section id="overview" class="level1">
+<h1>Overview</h1>
+<p>This workflow pairs the discrete salt-slug discharge measurements in <code>discharge.csv</code> (<span class="math inline">\(\text{L s}^{-1}\)</span>) with 5–15 minute instantaneous discharge (<code>00060</code>, converted from <span class="math inline">\(\text{ft}^3\text{ s}^{-1}\)</span> to <span class="math inline">\(\text{L s}^{-1}\)</span>) from nearby USGS streamgages to build linear regression models and predict continuous discharge across the 2026 field season.</p>
+<section id="usgs-gage-pairings" class="level2">
+<h2 class="anchored" data-anchor-id="usgs-gage-pairings">USGS Gage Pairings</h2>
 <ul>
-<li>Big Papio near Bennington is upstream</li>
-<li>Big Papio at Fort Street is downstream</li>
+<li><strong>Elmwood Park</strong> (<code>elm-bridge</code>, <code>elm-school</code>): Little Papillion Creek at Ak-Sar-Ben at Omaha (<code>06610765</code>)</li>
+<li><strong>Glacier Creek Preserve</strong> (<code>gcp</code>):
+<ul>
+<li>Big Papio near Bennington (<code>06610720</code>, upstream)</li>
+<li>Big Papio at Fort Street (<code>06610732</code>, downstream)</li>
+</ul></li>
 </ul>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>usgs_gcp_up <span class="ot">&lt;-</span> <span class="st">"USGS-06610720"</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>usgs_gcp_down <span class="ot">&lt;-</span> <span class="st">"USGS-06610732"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(dataRetrieval)</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(readr)</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(dplyr)</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyr)</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(lubridate)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(stringr)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(purrr)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tibble)</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co"># ---------------------------------------------------------------------------</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="co"># Configuration</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="co"># ---------------------------------------------------------------------------</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>KEY_FILE        <span class="ot">&lt;-</span> <span class="st">"discharge.csv"</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>USGS_CACHE_FILE <span class="ot">&lt;-</span> <span class="st">"data/usgs_uv_discharge.csv"</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>MODELED_OUT     <span class="ot">&lt;-</span> <span class="st">"modeled_discharge.csv"</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>REFRESH_USGS    <span class="ot">&lt;-</span> <span class="cn">FALSE</span>          <span class="co"># Set TRUE to re-download from NWIS</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>START_DATE      <span class="ot">&lt;-</span> <span class="st">"2026-05-01"</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>END_DATE        <span class="ot">&lt;-</span> <span class="st">"2026-10-31"</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>LOGGER_TZ       <span class="ot">&lt;-</span> <span class="st">"Etc/GMT+5"</span>    <span class="co"># Matches HOBO GMT-05:00 timestamps</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>CFS_TO_LS       <span class="ot">&lt;-</span> <span class="fl">28.3168466</span>     <span class="co"># 1 ft^3/s = 28.3168466 L/s</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>USGS_SITES <span class="ot">&lt;-</span> <span class="fu">c</span>(</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>  <span class="at">elmwood  =</span> <span class="st">"06610765"</span>,</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>  <span class="at">gcp_up   =</span> <span class="st">"06610720"</span>,</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>  <span class="at">gcp_down =</span> <span class="st">"06610732"</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
+</section>
+<section id="load-slug-discharge-usgs-data" class="level1">
+<h1>1. Load Slug Discharge &amp; USGS Data</h1>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Parse slug key table (same date/time conventions as discharge-calculations.qmd)</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>parse_key_date <span class="ot">&lt;-</span> <span class="cf">function</span>(date_str) {</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="fu">str_trim</span>(<span class="fu">as.character</span>(date_str))</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="fu">if_else</span>(<span class="fu">str_detect</span>(d, <span class="st">"^</span><span class="sc">\\</span><span class="st">d{7}$"</span>), <span class="fu">str_pad</span>(d, <span class="at">width =</span> <span class="dv">8</span>, <span class="at">pad =</span> <span class="st">"0"</span>), d)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">as_date</span>(<span class="fu">parse_date_time</span>(d, <span class="at">orders =</span> <span class="fu">c</span>(<span class="st">"mdY"</span>, <span class="st">"mdy"</span>, <span class="st">"Ymd"</span>)))</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>parse_key_datetime <span class="ot">&lt;-</span> <span class="cf">function</span>(date_val, time_str, <span class="at">tz =</span> LOGGER_TZ) {</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>  t_str    <span class="ot">&lt;-</span> <span class="fu">str_trim</span>(<span class="fu">as.character</span>(time_str))</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>  has_date <span class="ot">&lt;-</span> <span class="fu">str_detect</span>(t_str, <span class="st">"</span><span class="sc">\\</span><span class="st">d{4}[-/]</span><span class="sc">\\</span><span class="st">d{1,2}|</span><span class="sc">\\</span><span class="st">d{1,2}/</span><span class="sc">\\</span><span class="st">d{1,2}/</span><span class="sc">\\</span><span class="st">d{2,4}"</span>)</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>  combined <span class="ot">&lt;-</span> <span class="fu">if_else</span>(has_date, t_str, <span class="fu">paste</span>(date_val, t_str))</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">parse_date_time</span>(</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    combined,</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    <span class="at">orders =</span> <span class="fu">c</span>(<span class="st">"Ymd HMS"</span>, <span class="st">"Ymd HM"</span>, <span class="st">"Ymd IMS p"</span>, <span class="st">"Ymd IM p"</span>, <span class="st">"mdY HMS"</span>, <span class="st">"mdY HM"</span>, <span class="st">"mdy IMS p"</span>, <span class="st">"mdY IMS p"</span>),</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">tz =</span> tz</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>slug_q <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(KEY_FILE, <span class="at">show_col_types =</span> <span class="cn">FALSE</span>) <span class="sc">|&gt;</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(discharge)) <span class="sc">|&gt;</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">date_parsed =</span> <span class="fu">parse_key_date</span>(date),</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    <span class="at">start_dt    =</span> <span class="fu">parse_key_datetime</span>(date_parsed, slug_start),</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    <span class="at">end_dt      =</span> <span class="fu">parse_key_datetime</span>(date_parsed, slug_end),</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>    <span class="at">mid_dt      =</span> start_dt <span class="sc">+</span> (end_dt <span class="sc">-</span> start_dt) <span class="sc">/</span> <span class="dv">2</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="co"># Load cached USGS instantaneous discharge (or fetch from NWIS if missing/requested)</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (REFRESH_USGS <span class="sc">||</span> <span class="sc">!</span><span class="fu">file.exists</span>(USGS_CACHE_FILE)) {</span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>  <span class="fu">dir.create</span>(<span class="fu">dirname</span>(USGS_CACHE_FILE), <span class="at">showWarnings =</span> <span class="cn">FALSE</span>, <span class="at">recursive =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>  usgs_raw <span class="ot">&lt;-</span> <span class="fu">readNWISuv</span>(</span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    <span class="at">siteNumbers =</span> <span class="fu">unname</span>(USGS_SITES),</span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>    <span class="at">parameterCd =</span> <span class="st">"00060"</span>,</span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    <span class="at">startDate   =</span> START_DATE,</span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    <span class="at">endDate     =</span> END_DATE,</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>    <span class="at">tz          =</span> <span class="st">"UTC"</span></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>  <span class="fu">write_csv</span>(usgs_raw, USGS_CACHE_FILE)</span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>  usgs_raw <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(USGS_CACHE_FILE, <span class="at">show_col_types =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>usgs <span class="ot">&lt;-</span> usgs_raw <span class="sc">|&gt;</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>  <span class="fu">transmute</span>(</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>    <span class="at">site_no   =</span> <span class="fu">str_pad</span>(<span class="fu">as.character</span>(site_no), <span class="dv">8</span>, <span class="at">pad =</span> <span class="st">"0"</span>),</span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>    <span class="at">dt_utc    =</span> <span class="fu">as_datetime</span>(dateTime, <span class="at">tz =</span> <span class="st">"UTC"</span>),</span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>    <span class="at">dt_logger =</span> <span class="fu">with_tz</span>(dt_utc, <span class="at">tzone =</span> LOGGER_TZ),</span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>    <span class="at">q_usgs_ls =</span> X_00060_00000 <span class="sc">*</span> CFS_TO_LS</span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(q_usgs_ls))</span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a>usgs <span class="sc">|&gt;</span></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(site_no) <span class="sc">|&gt;</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_obs  =</span> <span class="fu">n</span>(),</span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a>    <span class="at">start  =</span> <span class="fu">min</span>(dt_logger),</span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a>    <span class="at">end    =</span> <span class="fu">max</span>(dt_logger),</span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a>    <span class="at">min_ls =</span> <span class="fu">round</span>(<span class="fu">min</span>(q_usgs_ls), <span class="dv">1</span>),</span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a>    <span class="at">max_ls =</span> <span class="fu">round</span>(<span class="fu">max</span>(q_usgs_ls), <span class="dv">1</span>),</span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">"drop"</span></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: left;">site_no</th>
+<th style="text-align: right;">n_obs</th>
+<th style="text-align: left;">start</th>
+<th style="text-align: left;">end</th>
+<th style="text-align: right;">min_ls</th>
+<th style="text-align: right;">max_ls</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">06610720</td>
+<td style="text-align: right;">50538</td>
+<td style="text-align: left;">2026-05-01</td>
+<td style="text-align: left;">2026-10-31 23:55:00</td>
+<td style="text-align: right;">617.3</td>
+<td style="text-align: right;">154043.6</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">06610732</td>
+<td style="text-align: right;">49918</td>
+<td style="text-align: left;">2026-05-01</td>
+<td style="text-align: left;">2026-10-21 11:10:00</td>
+<td style="text-align: right;">563.5</td>
+<td style="text-align: right;">286000.2</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">49755</td>
+<td style="text-align: left;">2026-05-01</td>
+<td style="text-align: left;">2026-10-31 23:55:00</td>
+<td style="text-align: right;">160.6</td>
+<td style="text-align: right;">416257.6</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section id="match-slug-windows-to-usgs-discharge" class="level1">
+<h1>2. Match Slug Windows to USGS Discharge</h1>
+<p>For each slug injection in <code>discharge.csv</code>, we compute the mean USGS discharge over <code>[slug_start, slug_end]</code> (in <code>Etc/GMT+5</code>, converted to UTC to match USGS timestamps). Each site is paired with its designated reference gage:</p>
+<ul>
+<li><code>elm-bridge</code> and <code>elm-school</code> <span class="math inline">\(\rightarrow\)</span> <code>06610765</code> (Ak-Sar-Ben)</li>
+<li><code>gcp</code> <span class="math inline">\(\rightarrow\)</span> <code>06610732</code> (Fort Street, downstream) and <code>06610720</code> (Bennington, upstream)</li>
+</ul>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>mean_usgs_in_window <span class="ot">&lt;-</span> <span class="cf">function</span>(site_id, t_start, t_end, <span class="at">usgs_df =</span> usgs) {</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  vals <span class="ot">&lt;-</span> usgs_df <span class="sc">|&gt;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="fu">filter</span>(site_no <span class="sc">==</span> site_id, dt_logger <span class="sc">&gt;=</span> t_start, dt_logger <span class="sc">&lt;=</span> t_end) <span class="sc">|&gt;</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">pull</span>(q_usgs_ls)</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> (<span class="fu">length</span>(vals) <span class="sc">==</span> <span class="dv">0</span>) <span class="fu">return</span>(<span class="cn">NA_real_</span>)</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mean</span>(vals, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>site_gage_map <span class="ot">&lt;-</span> <span class="fu">tibble</span>(</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">location =</span> <span class="fu">c</span>(<span class="st">"elm-bridge"</span>, <span class="st">"elm-school"</span>, <span class="st">"gcp"</span>),</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">usgs_site =</span> <span class="fu">c</span>(USGS_SITES[[<span class="st">"elmwood"</span>]], USGS_SITES[[<span class="st">"elmwood"</span>]], USGS_SITES[[<span class="st">"gcp_down"</span>]])</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>matched <span class="ot">&lt;-</span> slug_q <span class="sc">|&gt;</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(site_gage_map, <span class="at">by =</span> <span class="st">"location"</span>) <span class="sc">|&gt;</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">rowwise</span>() <span class="sc">|&gt;</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>    <span class="at">usgs_q_ls      =</span> <span class="fu">mean_usgs_in_window</span>(usgs_site, start_dt, end_dt),</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>    <span class="at">usgs_gcp_up_ls =</span> <span class="fu">mean_usgs_in_window</span>(USGS_SITES[[<span class="st">"gcp_up"</span>]], start_dt, end_dt)</span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>matched <span class="sc">|&gt;</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(location, date, sample_id, discharge, usgs_site, usgs_q_ls, usgs_gcp_up_ls) <span class="sc">|&gt;</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">where</span>(is.numeric), <span class="sc">~</span> <span class="fu">round</span>(.x, <span class="dv">2</span>))) <span class="sc">|&gt;</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 13%">
+<col style="width: 9%">
+<col style="width: 23%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 17%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">location</th>
+<th style="text-align: left;">date</th>
+<th style="text-align: left;">sample_id</th>
+<th style="text-align: right;">discharge</th>
+<th style="text-align: left;">usgs_site</th>
+<th style="text-align: right;">usgs_q_ls</th>
+<th style="text-align: right;">usgs_gcp_up_ls</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">elm-bridge</td>
+<td style="text-align: left;">5/21/26</td>
+<td style="text-align: left;">elm-bridge_05212026</td>
+<td style="text-align: right;">28.04</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">361.58</td>
+<td style="text-align: right;">1286.24</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">elm-bridge</td>
+<td style="text-align: left;">5/22/26</td>
+<td style="text-align: left;">elm-bridge_05222026</td>
+<td style="text-align: right;">44.44</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">551.47</td>
+<td style="text-align: right;">1291.25</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">gcp</td>
+<td style="text-align: left;">5/28/26</td>
+<td style="text-align: left;">gcp_05282026</td>
+<td style="text-align: right;">3.49</td>
+<td style="text-align: left;">06610732</td>
+<td style="text-align: right;">1416.65</td>
+<td style="text-align: right;">1084.13</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">elm-bridge</td>
+<td style="text-align: left;">9/16/26</td>
+<td style="text-align: left;">elm-bridge_09162026</td>
+<td style="text-align: right;">62.55</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">6399.61</td>
+<td style="text-align: right;">3235.20</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">elm-school</td>
+<td style="text-align: left;">9/16/26</td>
+<td style="text-align: left;">elm-school_09162026</td>
+<td style="text-align: right;">34.62</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">5790.80</td>
+<td style="text-align: right;">2902.48</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">gcp</td>
+<td style="text-align: left;">9/16/26</td>
+<td style="text-align: left;">gcp_09162026</td>
+<td style="text-align: right;">20.63</td>
+<td style="text-align: left;">06610732</td>
+<td style="text-align: right;">7626.67</td>
+<td style="text-align: right;">2517.37</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">elm-bridge</td>
+<td style="text-align: left;">9/25/26</td>
+<td style="text-align: left;">elm-bridge_09252026</td>
+<td style="text-align: right;">1707.43</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">34829.72</td>
+<td style="text-align: right;">2363.51</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">elm-school</td>
+<td style="text-align: left;">9/25/26</td>
+<td style="text-align: left;">elm-school_09252026</td>
+<td style="text-align: right;">19.66</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">21435.85</td>
+<td style="text-align: right;">2862.83</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section id="linear-power-law-models" class="level1">
+<h1>3. Linear &amp; Power-Law Models</h1>
+<p>We fit and compare three model formulations for each site:</p>
+<ol type="1">
+<li><strong>Ordinary linear model</strong> (<code>lm(discharge ~ usgs_q_ls)</code>): <span class="math inline">\(Q_{\text{site}} = \beta_0 + \beta_1 Q_{\text{USGS}}\)</span></li>
+<li><strong>Zero-intercept linear model</strong> (<code>lm(discharge ~ 0 + usgs_q_ls)</code>): <span class="math inline">\(Q_{\text{site}} = \beta_1 Q_{\text{USGS}}\)</span> (physically motivated drainage-area scaling that prevents negative baseflow predictions when <span class="math inline">\(\beta_0 &lt; 0\)</span>).</li>
+<li><strong>Log-log (power-law) model</strong> (<code>lm(log10(discharge) ~ log10(usgs_q_ls))</code>): <span class="math inline">\(Q_{\text{site}} = a\,Q_{\text{USGS}}^{b}\)</span>, back-transformed with Duan’s smearing factor <span class="math inline">\(\frac{1}{n}\sum 10^{e_i}\)</span> so baseflow and stormflow receive balanced relative weight and predictions stay strictly positive.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>fit_site_models <span class="ot">&lt;-</span> <span class="cf">function</span>(df) {</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  mod_int   <span class="ot">&lt;-</span> <span class="fu">lm</span>(discharge <span class="sc">~</span> usgs_q_ls, <span class="at">data =</span> df)</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  mod_noint <span class="ot">&lt;-</span> <span class="fu">lm</span>(discharge <span class="sc">~</span> <span class="dv">0</span> <span class="sc">+</span> usgs_q_ls, <span class="at">data =</span> df)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  mod_log   <span class="ot">&lt;-</span> <span class="fu">lm</span>(<span class="fu">log10</span>(discharge) <span class="sc">~</span> <span class="fu">log10</span>(usgs_q_ls), <span class="at">data =</span> df)</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>  s_int   <span class="ot">&lt;-</span> <span class="fu">summary</span>(mod_int)</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>  s_noint <span class="ot">&lt;-</span> <span class="fu">summary</span>(mod_noint)</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>  s_log   <span class="ot">&lt;-</span> <span class="fu">summary</span>(mod_log)</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>  smear   <span class="ot">&lt;-</span> <span class="fu">mean</span>(<span class="dv">10</span><span class="sc">^</span><span class="fu">residuals</span>(mod_log))</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tibble</span>(</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="at">n             =</span> <span class="fu">nrow</span>(df),</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="at">intercept     =</span> <span class="fu">coef</span>(mod_int)[[<span class="st">"(Intercept)"</span>]],</span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    <span class="at">slope_int     =</span> <span class="fu">coef</span>(mod_int)[[<span class="st">"usgs_q_ls"</span>]],</span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">r2_int        =</span> s_int<span class="sc">$</span>r.squared,</span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>    <span class="at">rse_int       =</span> s_int<span class="sc">$</span>sigma,</span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>    <span class="at">slope_noint   =</span> <span class="fu">coef</span>(mod_noint)[[<span class="st">"usgs_q_ls"</span>]],</span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>    <span class="at">r2_noint      =</span> s_noint<span class="sc">$</span>r.squared,</span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>    <span class="at">rse_noint     =</span> s_noint<span class="sc">$</span>sigma,</span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>    <span class="at">log10_a       =</span> <span class="fu">coef</span>(mod_log)[[<span class="st">"(Intercept)"</span>]],</span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>    <span class="at">power_b       =</span> <span class="fu">coef</span>(mod_log)[[<span class="st">"log10(usgs_q_ls)"</span>]],</span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">r2_log        =</span> s_log<span class="sc">$</span>r.squared,</span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>    <span class="at">smear_log     =</span> smear,</span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>    <span class="at">mod_int       =</span> <span class="fu">list</span>(mod_int),</span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>    <span class="at">mod_noint     =</span> <span class="fu">list</span>(mod_noint),</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>    <span class="at">mod_log       =</span> <span class="fu">list</span>(mod_log)</span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>model_table <span class="ot">&lt;-</span> matched <span class="sc">|&gt;</span></span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(location, usgs_site) <span class="sc">|&gt;</span></span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_modify</span>(<span class="sc">~</span> <span class="fu">fit_site_models</span>(.x)) <span class="sc">|&gt;</span></span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a>model_table <span class="sc">|&gt;</span></span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>mod_int, <span class="sc">-</span>mod_noint, <span class="sc">-</span>mod_log) <span class="sc">|&gt;</span></span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">where</span>(is.numeric) <span class="sc">&amp;</span> <span class="sc">!</span><span class="fu">matches</span>(<span class="st">"^n$"</span>), <span class="sc">~</span> <span class="fu">round</span>(.x, <span class="dv">4</span>))) <span class="sc">|&gt;</span></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 8%">
+<col style="width: 8%">
+<col style="width: 2%">
+<col style="width: 8%">
+<col style="width: 8%">
+<col style="width: 5%">
+<col style="width: 7%">
+<col style="width: 9%">
+<col style="width: 7%">
+<col style="width: 8%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 5%">
+<col style="width: 8%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">location</th>
+<th style="text-align: left;">usgs_site</th>
+<th style="text-align: right;">n</th>
+<th style="text-align: right;">intercept</th>
+<th style="text-align: right;">slope_int</th>
+<th style="text-align: right;">r2_int</th>
+<th style="text-align: right;">rse_int</th>
+<th style="text-align: right;">slope_noint</th>
+<th style="text-align: right;">r2_noint</th>
+<th style="text-align: right;">rse_noint</th>
+<th style="text-align: right;">log10_a</th>
+<th style="text-align: right;">power_b</th>
+<th style="text-align: right;">r2_log</th>
+<th style="text-align: right;">smear_log</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">elm-bridge</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">-65.7443</td>
+<td style="text-align: right;">0.0500</td>
+<td style="text-align: right;">0.9757</td>
+<td style="text-align: right;">158.5912</td>
+<td style="text-align: right;">0.0478</td>
+<td style="text-align: right;">0.9790</td>
+<td style="text-align: right;">143.1463</td>
+<td style="text-align: right;">-0.6088</td>
+<td style="text-align: right;">0.7737</td>
+<td style="text-align: right;">0.7871</td>
+<td style="text-align: right;">1.2432</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">elm-school</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">40.1579</td>
+<td style="text-align: right;">-0.0010</td>
+<td style="text-align: right;">1.0000</td>
+<td style="text-align: right;">NaN</td>
+<td style="text-align: right;">0.0013</td>
+<td style="text-align: right;">0.4950</td>
+<td style="text-align: right;">28.2951</td>
+<td style="text-align: right;">3.1657</td>
+<td style="text-align: right;">-0.4322</td>
+<td style="text-align: right;">1.0000</td>
+<td style="text-align: right;">1.0000</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">gcp</td>
+<td style="text-align: left;">06610732</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">-0.4169</td>
+<td style="text-align: right;">0.0028</td>
+<td style="text-align: right;">1.0000</td>
+<td style="text-align: right;">NaN</td>
+<td style="text-align: right;">0.0027</td>
+<td style="text-align: right;">0.9997</td>
+<td style="text-align: right;">0.3337</td>
+<td style="text-align: right;">-2.7818</td>
+<td style="text-align: right;">1.0551</td>
+<td style="text-align: right;">1.0000</td>
+<td style="text-align: right;">1.0000</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Modeling Notes &amp; Caveats
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ul>
+<li><strong><code>elm-bridge</code> (<span class="math inline">\(n = 4\)</span>)</strong>: Both models have strong <span class="math inline">\(R^2\)</span> (<span class="math inline">\(\approx 0.98\)</span>), driven largely by the <code>9/25/26</code> stormflow measurement (<code>1,707 L/s</code> at site; <code>34,830 L/s</code> at Ak-Sar-Ben). However, the unconstrained linear model has a negative intercept (<code>-65.7 L/s</code>), which predicts negative discharge during baseflow (<code>USGS &lt; 1,316 L/s</code>). The <strong>zero-intercept model</strong> (<code>slope = 0.0478</code>) stays positive across all flows and fits the May baseflow measurements (<code>5/21</code> and <code>5/22</code>) much more closely.</li>
+<li><strong><code>gcp</code> (<span class="math inline">\(n = 2\)</span>)</strong>: With only 2 slug measurements (<code>5/28</code> and <code>9/16</code>), an unconstrained linear fit has 0 residual degrees of freedom (<span class="math inline">\(R^2 = 1\)</span> trivially). Using the downstream Big Papio gage at Fort Street (<code>06610732</code>) yields an intercept near zero (<code>-0.42 L/s</code>), whereas the upstream Bennington gage (<code>06610720</code>) yields <code>-9.47 L/s</code>. Adding more <code>gcp</code> slugs across intermediate flows will allow proper uncertainty estimation and a two-gage (<code>up + down</code>) model.</li>
+<li><strong><code>elm-school</code> (<span class="math inline">\(n = 2\)</span>)</strong>: The <code>9/25/26</code> measurement (<code>19.7 L/s</code>) was lower than <code>9/16/26</code> (<code>34.6 L/s</code>) even though USGS Ak-Sar-Ben discharge was nearly <span class="math inline">\(4\times\)</span> higher on <code>9/25/26</code>, giving a <strong>negative slope</strong> (<code>-0.00096</code>) in the unconstrained fit and a <strong>negative power-law exponent</strong> (<span class="math inline">\(b \approx -0.43\)</span>) in the log-log fit. That negative exponent inverts the continuous log-log hydrograph (predicting high flow during USGS baseflow and low flow during storms). Additional slug measurements at <code>elm-school</code> are needed before using a continuous model for this site.</li>
+</ul>
+</div>
+</div>
+<section id="regression-plots" class="level2">
+<h2 class="anchored" data-anchor-id="regression-plots">Regression Plots</h2>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>pred_grid <span class="ot">&lt;-</span> matched <span class="sc">|&gt;</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(location, usgs_site) <span class="sc">|&gt;</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">q_min =</span> <span class="dv">0</span>,</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">q_max =</span> <span class="fu">max</span>(usgs_q_ls) <span class="sc">*</span> <span class="fl">1.05</span>,</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">"drop"</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">rowwise</span>() <span class="sc">|&gt;</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">usgs_q_ls =</span> <span class="fu">list</span>(<span class="fu">seq</span>(q_min, q_max, <span class="at">length.out =</span> <span class="dv">100</span>))) <span class="sc">|&gt;</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">unnest</span>(usgs_q_ls) <span class="sc">|&gt;</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(<span class="fu">select</span>(model_table, location, mod_int, mod_noint, mod_log, smear_log), <span class="at">by =</span> <span class="st">"location"</span>) <span class="sc">|&gt;</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">rowwise</span>() <span class="sc">|&gt;</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_int   =</span> <span class="fu">predict</span>(mod_int, <span class="at">newdata =</span> <span class="fu">tibble</span>(<span class="at">usgs_q_ls =</span> usgs_q_ls)),</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_noint =</span> <span class="fu">predict</span>(mod_noint, <span class="at">newdata =</span> <span class="fu">tibble</span>(<span class="at">usgs_q_ls =</span> usgs_q_ls)),</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_log   =</span> <span class="fu">if_else</span>(</span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>      usgs_q_ls <span class="sc">&gt;</span> <span class="dv">0</span>,</span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>      smear_log <span class="sc">*</span> <span class="dv">10</span><span class="sc">^</span><span class="fu">predict</span>(mod_log, <span class="at">newdata =</span> <span class="fu">tibble</span>(<span class="at">usgs_q_ls =</span> usgs_q_ls)),</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>      <span class="dv">0</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_longer</span>(<span class="fu">c</span>(pred_int, pred_noint, pred_log), <span class="at">names_to =</span> <span class="st">"model_type"</span>, <span class="at">values_to =</span> <span class="st">"pred_q"</span>) <span class="sc">|&gt;</span></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">model_type =</span> <span class="fu">recode</span>(model_type,</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_int   =</span> <span class="st">"lm(Q_site ~ Q_USGS)"</span>,</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_noint =</span> <span class="st">"lm(Q_site ~ 0 + Q_USGS)"</span>,</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_log   =</span> <span class="st">"Power-law (log-log)"</span></span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>  ))</span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a><span class="fu">ggplot</span>(matched, <span class="fu">aes</span>(<span class="at">x =</span> usgs_q_ls, <span class="at">y =</span> discharge)) <span class="sc">+</span></span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">data =</span> pred_grid, <span class="fu">aes</span>(<span class="at">y =</span> pred_q, <span class="at">color =</span> model_type, <span class="at">linetype =</span> model_type), <span class="at">linewidth =</span> <span class="fl">0.8</span>) <span class="sc">+</span></span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="fl">2.8</span>) <span class="sc">+</span></span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span> location, <span class="at">scales =</span> <span class="st">"free"</span>) <span class="sc">+</span></span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(</span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>    <span class="at">title =</span> <span class="st">"Calculated Site Discharge vs. Paired USGS Discharge"</span>,</span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>    <span class="at">x =</span> <span class="st">"USGS Discharge (L/s)"</span>,</span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>    <span class="at">y =</span> <span class="st">"Site Discharge (L/s)"</span>,</span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>    <span class="at">color =</span> <span class="st">"Model"</span>,</span>
+<span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a>    <span class="at">linetype =</span> <span class="st">"Model"</span></span>
+<span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">+</span></span>
+<span id="cb5-41"><a href="#cb5-41" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb5-42"><a href="#cb5-42" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="Modeling-Discharge_files/figure-html/plot-regressions-1.png" class="img-fluid figure-img" width="864"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+</section>
+<section id="continuous-discharge-prediction" class="level1">
+<h1>4. Continuous Discharge Prediction</h1>
+<p>We apply the <strong>zero-intercept linear model</strong> (<code>lm(discharge ~ 0 + usgs_q_ls)</code>) as the primary continuous series in the hydrograph below, and save predictions from all three models (<code>pred_noint_ls</code>, <code>pred_int_ls</code>, and <code>pred_log_ls</code>) to <code>modeled_discharge.csv</code> for comparison.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>continuous_q <span class="ot">&lt;-</span> usgs <span class="sc">|&gt;</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">inner_join</span>(</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    model_table <span class="sc">|&gt;</span> <span class="fu">select</span>(location, usgs_site, mod_int, mod_noint, mod_log, smear_log),</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="fu">c</span>(<span class="st">"site_no"</span> <span class="ot">=</span> <span class="st">"usgs_site"</span>),</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">relationship =</span> <span class="st">"many-to-many"</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(location) <span class="sc">|&gt;</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_int_ls   =</span> <span class="fu">predict</span>(mod_int[[<span class="dv">1</span>]], <span class="at">newdata =</span> <span class="fu">tibble</span>(<span class="at">usgs_q_ls =</span> q_usgs_ls)),</span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_noint_ls =</span> <span class="fu">predict</span>(mod_noint[[<span class="dv">1</span>]], <span class="at">newdata =</span> <span class="fu">tibble</span>(<span class="at">usgs_q_ls =</span> q_usgs_ls)),</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_log_ls   =</span> <span class="fu">if_else</span>(</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>      q_usgs_ls <span class="sc">&gt;</span> <span class="dv">0</span>,</span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>      smear_log[[<span class="dv">1</span>]] <span class="sc">*</span> <span class="dv">10</span><span class="sc">^</span><span class="fu">predict</span>(mod_log[[<span class="dv">1</span>]], <span class="at">newdata =</span> <span class="fu">tibble</span>(<span class="at">usgs_q_ls =</span> q_usgs_ls)),</span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>      <span class="dv">0</span></span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">|&gt;</span></span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(location, <span class="at">usgs_site =</span> site_no, dt_logger, dt_utc, <span class="at">usgs_q_ls =</span> q_usgs_ls, pred_noint_ls, pred_int_ls, pred_log_ls)</span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a><span class="fu">write_csv</span>(continuous_q, MODELED_OUT)</span>
+<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-22"><a href="#cb6-22" aria-hidden="true" tabindex="-1"></a>continuous_q <span class="sc">|&gt;</span></span>
+<span id="cb6-23"><a href="#cb6-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(location, usgs_site) <span class="sc">|&gt;</span></span>
+<span id="cb6-24"><a href="#cb6-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb6-25"><a href="#cb6-25" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_points        =</span> <span class="fu">n</span>(),</span>
+<span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a>    <span class="at">start           =</span> <span class="fu">min</span>(dt_logger),</span>
+<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a>    <span class="at">end             =</span> <span class="fu">max</span>(dt_logger),</span>
+<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a>    <span class="at">median_noint_ls =</span> <span class="fu">round</span>(<span class="fu">median</span>(pred_noint_ls), <span class="dv">2</span>),</span>
+<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a>    <span class="at">max_noint_ls    =</span> <span class="fu">round</span>(<span class="fu">max</span>(pred_noint_ls), <span class="dv">2</span>),</span>
+<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a>    <span class="at">median_log_ls   =</span> <span class="fu">round</span>(<span class="fu">median</span>(pred_log_ls), <span class="dv">2</span>),</span>
+<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a>    <span class="at">max_log_ls      =</span> <span class="fu">round</span>(<span class="fu">max</span>(pred_log_ls), <span class="dv">2</span>),</span>
+<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups         =</span> <span class="st">"drop"</span></span>
+<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 8%">
+<col style="width: 7%">
+<col style="width: 9%">
+<col style="width: 17%">
+<col style="width: 13%">
+<col style="width: 11%">
+<col style="width: 12%">
+<col style="width: 9%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">location</th>
+<th style="text-align: left;">usgs_site</th>
+<th style="text-align: right;">n_points</th>
+<th style="text-align: left;">start</th>
+<th style="text-align: left;">end</th>
+<th style="text-align: right;">median_noint_ls</th>
+<th style="text-align: right;">max_noint_ls</th>
+<th style="text-align: right;">median_log_ls</th>
+<th style="text-align: right;">max_log_ls</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">elm-bridge</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">49755</td>
+<td style="text-align: left;">2026-05-01</td>
+<td style="text-align: left;">2026-10-31 23:55:00</td>
+<td style="text-align: right;">19.20</td>
+<td style="text-align: right;">19876.93</td>
+<td style="text-align: right;">31.68</td>
+<td style="text-align: right;">6814.07</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">elm-school</td>
+<td style="text-align: left;">06610765</td>
+<td style="text-align: right;">49755</td>
+<td style="text-align: left;">2026-05-01</td>
+<td style="text-align: left;">2026-10-31 23:55:00</td>
+<td style="text-align: right;">0.51</td>
+<td style="text-align: right;">525.15</td>
+<td style="text-align: right;">109.65</td>
+<td style="text-align: right;">163.06</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">gcp</td>
+<td style="text-align: left;">06610732</td>
+<td style="text-align: right;">49918</td>
+<td style="text-align: left;">2026-05-01</td>
+<td style="text-align: left;">2026-10-21 11:10:00</td>
+<td style="text-align: right;">3.39</td>
+<td style="text-align: right;">771.32</td>
+<td style="text-align: right;">3.08</td>
+<td style="text-align: right;">944.59</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>continuous_long <span class="ot">&lt;-</span> continuous_q <span class="sc">|&gt;</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(location, dt_logger, pred_noint_ls, pred_log_ls) <span class="sc">|&gt;</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_longer</span>(</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">c</span>(pred_noint_ls, pred_log_ls),</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">names_to =</span> <span class="st">"model_type"</span>,</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">values_to =</span> <span class="st">"pred_ls"</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">model_type =</span> <span class="fu">recode</span>(model_type,</span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_noint_ls =</span> <span class="st">"Zero-intercept linear"</span>,</span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">pred_log_ls   =</span> <span class="st">"Power-law (log-log)"</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>  )) <span class="sc">|&gt;</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(pred_ls <span class="sc">&gt;</span> <span class="dv">0</span>)</span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>hydro_notes <span class="ot">&lt;-</span> model_table <span class="sc">|&gt;</span></span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(power_b <span class="sc">&lt;</span> <span class="dv">0</span> <span class="sc">|</span> n <span class="sc">&lt;</span> <span class="dv">3</span>) <span class="sc">|&gt;</span></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>    <span class="at">dt_logger =</span> <span class="fu">min</span>(continuous_long<span class="sc">$</span>dt_logger),</span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a>    <span class="at">label =</span> <span class="fu">if_else</span>(</span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a>      power_b <span class="sc">&lt;</span> <span class="dv">0</span>,</span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>      <span class="fu">paste0</span>(<span class="st">"Note: n = "</span>, n, <span class="st">" with negative slope (b = "</span>, <span class="fu">round</span>(power_b, <span class="dv">2</span>), <span class="st">") inverts log-log curve"</span>),</span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>      <span class="fu">paste0</span>(<span class="st">"Note: n = "</span>, n, <span class="st">" (preliminary fit; more slugs needed)"</span>)</span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a><span class="fu">ggplot</span>(continuous_long, <span class="fu">aes</span>(<span class="at">x =</span> dt_logger, <span class="at">y =</span> pred_ls, <span class="at">color =</span> model_type)) <span class="sc">+</span></span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.45</span>, <span class="at">alpha =</span> <span class="fl">0.8</span>) <span class="sc">+</span></span>
+<span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">data =</span> matched, <span class="fu">aes</span>(<span class="at">x =</span> mid_dt, <span class="at">y =</span> discharge), <span class="at">inherit.aes =</span> <span class="cn">FALSE</span>, <span class="at">color =</span> <span class="st">"#d95f02"</span>, <span class="at">size =</span> <span class="fl">2.5</span>) <span class="sc">+</span></span>
+<span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_label</span>(</span>
+<span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a>    <span class="at">data =</span> hydro_notes,</span>
+<span id="cb7-30"><a href="#cb7-30" aria-hidden="true" tabindex="-1"></a>    <span class="fu">aes</span>(<span class="at">x =</span> dt_logger, <span class="at">y =</span> <span class="cn">Inf</span>, <span class="at">label =</span> label),</span>
+<span id="cb7-31"><a href="#cb7-31" aria-hidden="true" tabindex="-1"></a>    <span class="at">inherit.aes =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb7-32"><a href="#cb7-32" aria-hidden="true" tabindex="-1"></a>    <span class="at">hjust =</span> <span class="dv">0</span>, <span class="at">vjust =</span> <span class="fl">1.15</span>, <span class="at">size =</span> <span class="dv">3</span>, <span class="at">fill =</span> <span class="st">"white"</span>, <span class="at">alpha =</span> <span class="fl">0.85</span>, <span class="at">label.size =</span> <span class="fl">0.2</span></span>
+<span id="cb7-33"><a href="#cb7-33" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">+</span></span>
+<span id="cb7-34"><a href="#cb7-34" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_y_log10</span>() <span class="sc">+</span></span>
+<span id="cb7-35"><a href="#cb7-35" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span> location, <span class="at">ncol =</span> <span class="dv">1</span>, <span class="at">scales =</span> <span class="st">"free_y"</span>) <span class="sc">+</span></span>
+<span id="cb7-36"><a href="#cb7-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(</span>
+<span id="cb7-37"><a href="#cb7-37" aria-hidden="true" tabindex="-1"></a>    <span class="at">title =</span> <span class="st">"Modeled Continuous Discharge (Log10 Scale)"</span>,</span>
+<span id="cb7-38"><a href="#cb7-38" aria-hidden="true" tabindex="-1"></a>    <span class="at">subtitle =</span> <span class="st">"Lines: 5-15 min modeled discharge | Orange points: salt-slug measurements"</span>,</span>
+<span id="cb7-39"><a href="#cb7-39" aria-hidden="true" tabindex="-1"></a>    <span class="at">x =</span> <span class="st">"Date (GMT-05:00)"</span>,</span>
+<span id="cb7-40"><a href="#cb7-40" aria-hidden="true" tabindex="-1"></a>    <span class="at">y =</span> <span class="st">"Discharge (L/s, log10 scale)"</span>,</span>
+<span id="cb7-41"><a href="#cb7-41" aria-hidden="true" tabindex="-1"></a>    <span class="at">color =</span> <span class="st">"Model"</span></span>
+<span id="cb7-42"><a href="#cb7-42" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">+</span></span>
+<span id="cb7-43"><a href="#cb7-43" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb7-44"><a href="#cb7-44" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="Modeling-Discharge_files/figure-html/plot-hydrograph-1.png" class="img-fluid figure-img" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
 </section>
 
 </main>
@@ -217,7 +889,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }
       // Inspect non-navigation links and adorn them if external
-     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
       for (var i=0; i<links.length; i++) {
         const link = links[i];
         if (!isInternal(link.href)) {
@@ -226,8 +899,69 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
           if (link.dataset.originalHref !== undefined) {
             link.href = link.dataset.originalHref;
           }
+          if (!link.classList.contains('no-external-icon')) {
+          }
         }
       }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
     function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
       const config = {
         allowHTML: true,
@@ -241,6 +975,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         interactiveBorder: 10,
         theme: 'quarto',
         placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
       };
       if (contentFn) {
         config.content = contentFn;
@@ -403,44 +1138,54 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
           const lineIds = lines.map((line) => {
             return targetCell + "-" + line;
           })
-          let top = null;
-          let height = null;
-          let parent = null;
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
           if (lineIds.length > 0) {
-              //compute the position of the single el (top and bottom and make a div)
-              const el = window.document.getElementById(lineIds[0]);
-              top = el.offsetTop;
-              height = el.offsetHeight;
-              parent = el.parentElement.parentElement;
-            if (lineIds.length > 1) {
-              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
-              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
-              height = bottom - top;
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
             }
-            if (top !== null && height !== null && parent !== null) {
-              // cook up a div (if necessary) and position it 
-              let div = window.document.getElementById("code-annotation-line-highlight");
-              if (div === null) {
-                div = window.document.createElement("div");
-                div.setAttribute("id", "code-annotation-line-highlight");
-                div.style.position = 'absolute';
-                parent.appendChild(div);
-              }
-              div.style.top = top - 2 + "px";
-              div.style.height = height + 4 + "px";
-              div.style.left = 0;
-              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
-              if (gutterDiv === null) {
-                gutterDiv = window.document.createElement("div");
-                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
-                gutterDiv.style.position = 'absolute';
-                const codeCell = window.document.getElementById(targetCell);
-                const gutter = codeCell.querySelector('.code-annotation-gutter');
-                gutter.appendChild(gutterDiv);
-              }
-              gutterDiv.style.top = top - 2 + "px";
-              gutterDiv.style.height = height + 4 + "px";
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
             }
+            placeBand(gutterDiv, el, lastEl);
             selectedAnnoteEl = annoteEl;
           }
         };
@@ -538,6 +1283,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       }
     }
   });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
   </script>
 </div> <!-- /content -->
 

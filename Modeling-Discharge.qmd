@@ -1,0 +1,365 @@
+---
+title: "Modeling Continuous Discharge from USGS Gages"
+author: "Jaedon D. Swanson"
+format:
+  html:
+    toc: true
+    code-fold: false
+---
+
+# Overview
+
+This workflow pairs the discrete salt-slug discharge measurements in `discharge.csv` ($\text{L s}^{-1}$) with 5–15 minute instantaneous discharge (`00060`, converted from $\text{ft}^3\text{ s}^{-1}$ to $\text{L s}^{-1}$) from nearby USGS streamgages to build linear regression models and predict continuous discharge across the 2026 field season.
+
+## USGS Gage Pairings
+
+- **Elmwood Park** (`elm-bridge`, `elm-school`): Little Papillion Creek at Ak-Sar-Ben at Omaha (`06610765`)
+- **Glacier Creek Preserve** (`gcp`):
+  - Big Papio near Bennington (`06610720`, upstream)
+  - Big Papio at Fort Street (`06610732`, downstream)
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+library(dataRetrieval)
+library(readr)
+library(dplyr)
+library(tidyr)
+library(lubridate)
+library(stringr)
+library(purrr)
+library(tibble)
+library(ggplot2)
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+KEY_FILE        <- "discharge.csv"
+USGS_CACHE_FILE <- "data/usgs_uv_discharge.csv"
+MODELED_OUT     <- "modeled_discharge.csv"
+REFRESH_USGS    <- FALSE          # Set TRUE to re-download from NWIS
+START_DATE      <- "2026-05-01"
+END_DATE        <- "2026-10-31"
+LOGGER_TZ       <- "Etc/GMT+5"    # Matches HOBO GMT-05:00 timestamps
+CFS_TO_LS       <- 28.3168466     # 1 ft^3/s = 28.3168466 L/s
+
+USGS_SITES <- c(
+  elmwood  = "06610765",
+  gcp_up   = "06610720",
+  gcp_down = "06610732"
+)
+```
+
+# 1. Load Slug Discharge & USGS Data
+
+```{r}
+#| label: load-data
+#| message: false
+
+# Parse slug key table (same date/time conventions as discharge-calculations.qmd)
+parse_key_date <- function(date_str) {
+  d <- str_trim(as.character(date_str))
+  d <- if_else(str_detect(d, "^\\d{7}$"), str_pad(d, width = 8, pad = "0"), d)
+  as_date(parse_date_time(d, orders = c("mdY", "mdy", "Ymd")))
+}
+
+parse_key_datetime <- function(date_val, time_str, tz = LOGGER_TZ) {
+  t_str    <- str_trim(as.character(time_str))
+  has_date <- str_detect(t_str, "\\d{4}[-/]\\d{1,2}|\\d{1,2}/\\d{1,2}/\\d{2,4}")
+  combined <- if_else(has_date, t_str, paste(date_val, t_str))
+  parse_date_time(
+    combined,
+    orders = c("Ymd HMS", "Ymd HM", "Ymd IMS p", "Ymd IM p", "mdY HMS", "mdY HM", "mdy IMS p", "mdY IMS p"),
+    tz = tz
+  )
+}
+
+slug_q <- read_csv(KEY_FILE, show_col_types = FALSE) |>
+  filter(!is.na(discharge)) |>
+  mutate(
+    date_parsed = parse_key_date(date),
+    start_dt    = parse_key_datetime(date_parsed, slug_start),
+    end_dt      = parse_key_datetime(date_parsed, slug_end),
+    mid_dt      = start_dt + (end_dt - start_dt) / 2
+  )
+
+# Load cached USGS instantaneous discharge (or fetch from NWIS if missing/requested)
+if (REFRESH_USGS || !file.exists(USGS_CACHE_FILE)) {
+  dir.create(dirname(USGS_CACHE_FILE), showWarnings = FALSE, recursive = TRUE)
+  usgs_raw <- readNWISuv(
+    siteNumbers = unname(USGS_SITES),
+    parameterCd = "00060",
+    startDate   = START_DATE,
+    endDate     = END_DATE,
+    tz          = "UTC"
+  )
+  write_csv(usgs_raw, USGS_CACHE_FILE)
+} else {
+  usgs_raw <- read_csv(USGS_CACHE_FILE, show_col_types = FALSE)
+}
+
+usgs <- usgs_raw |>
+  transmute(
+    site_no   = str_pad(as.character(site_no), 8, pad = "0"),
+    dt_utc    = as_datetime(dateTime, tz = "UTC"),
+    dt_logger = with_tz(dt_utc, tzone = LOGGER_TZ),
+    q_usgs_ls = X_00060_00000 * CFS_TO_LS
+  ) |>
+  filter(!is.na(q_usgs_ls))
+
+usgs |>
+  group_by(site_no) |>
+  summarise(
+    n_obs  = n(),
+    start  = min(dt_logger),
+    end    = max(dt_logger),
+    min_ls = round(min(q_usgs_ls), 1),
+    max_ls = round(max(q_usgs_ls), 1),
+    .groups = "drop"
+  ) |>
+  knitr::kable()
+```
+
+# 2. Match Slug Windows to USGS Discharge
+
+For each slug injection in `discharge.csv`, we compute the mean USGS discharge over `[slug_start, slug_end]` (in `Etc/GMT+5`, converted to UTC to match USGS timestamps). Each site is paired with its designated reference gage:
+
+- `elm-bridge` and `elm-school` $\rightarrow$ `06610765` (Ak-Sar-Ben)
+- `gcp` $\rightarrow$ `06610732` (Fort Street, downstream) and `06610720` (Bennington, upstream)
+
+```{r}
+#| label: match-windows
+
+mean_usgs_in_window <- function(site_id, t_start, t_end, usgs_df = usgs) {
+  vals <- usgs_df |>
+    filter(site_no == site_id, dt_logger >= t_start, dt_logger <= t_end) |>
+    pull(q_usgs_ls)
+  if (length(vals) == 0) return(NA_real_)
+  mean(vals, na.rm = TRUE)
+}
+
+site_gage_map <- tibble(
+  location = c("elm-bridge", "elm-school", "gcp"),
+  usgs_site = c(USGS_SITES[["elmwood"]], USGS_SITES[["elmwood"]], USGS_SITES[["gcp_down"]])
+)
+
+matched <- slug_q |>
+  left_join(site_gage_map, by = "location") |>
+  rowwise() |>
+  mutate(
+    usgs_q_ls      = mean_usgs_in_window(usgs_site, start_dt, end_dt),
+    usgs_gcp_up_ls = mean_usgs_in_window(USGS_SITES[["gcp_up"]], start_dt, end_dt)
+  ) |>
+  ungroup()
+
+matched |>
+  select(location, date, sample_id, discharge, usgs_site, usgs_q_ls, usgs_gcp_up_ls) |>
+  mutate(across(where(is.numeric), ~ round(.x, 2))) |>
+  knitr::kable()
+```
+
+# 3. Linear & Power-Law Models
+
+We fit and compare three model formulations for each site:
+
+1. **Ordinary linear model** (`lm(discharge ~ usgs_q_ls)`): $Q_{\text{site}} = \beta_0 + \beta_1 Q_{\text{USGS}}$
+2. **Zero-intercept linear model** (`lm(discharge ~ 0 + usgs_q_ls)`): $Q_{\text{site}} = \beta_1 Q_{\text{USGS}}$ (physically motivated drainage-area scaling that prevents negative baseflow predictions when $\beta_0 < 0$).
+3. **Log-log (power-law) model** (`lm(log10(discharge) ~ log10(usgs_q_ls))`): $Q_{\text{site}} = a\,Q_{\text{USGS}}^{b}$, back-transformed with Duan's smearing factor $\frac{1}{n}\sum 10^{e_i}$ so baseflow and stormflow receive balanced relative weight and predictions stay strictly positive.
+
+```{r}
+#| label: fit-models
+
+fit_site_models <- function(df) {
+  mod_int   <- lm(discharge ~ usgs_q_ls, data = df)
+  mod_noint <- lm(discharge ~ 0 + usgs_q_ls, data = df)
+  mod_log   <- lm(log10(discharge) ~ log10(usgs_q_ls), data = df)
+
+  s_int   <- summary(mod_int)
+  s_noint <- summary(mod_noint)
+  s_log   <- summary(mod_log)
+  smear   <- mean(10^residuals(mod_log))
+
+  tibble(
+    n             = nrow(df),
+    intercept     = coef(mod_int)[["(Intercept)"]],
+    slope_int     = coef(mod_int)[["usgs_q_ls"]],
+    r2_int        = s_int$r.squared,
+    rse_int       = s_int$sigma,
+    slope_noint   = coef(mod_noint)[["usgs_q_ls"]],
+    r2_noint      = s_noint$r.squared,
+    rse_noint     = s_noint$sigma,
+    log10_a       = coef(mod_log)[["(Intercept)"]],
+    power_b       = coef(mod_log)[["log10(usgs_q_ls)"]],
+    r2_log        = s_log$r.squared,
+    smear_log     = smear,
+    mod_int       = list(mod_int),
+    mod_noint     = list(mod_noint),
+    mod_log       = list(mod_log)
+  )
+}
+
+model_table <- matched |>
+  group_by(location, usgs_site) |>
+  group_modify(~ fit_site_models(.x)) |>
+  ungroup()
+
+model_table |>
+  select(-mod_int, -mod_noint, -mod_log) |>
+  mutate(across(where(is.numeric) & !matches("^n$"), ~ round(.x, 4))) |>
+  knitr::kable()
+```
+
+::: {.callout-note}
+### Modeling Notes & Caveats
+- **`elm-bridge` ($n = 4$)**: Both models have strong $R^2$ ($\approx 0.98$), driven largely by the `9/25/26` stormflow measurement (`1,707 L/s` at site; `34,830 L/s` at Ak-Sar-Ben). However, the unconstrained linear model has a negative intercept (`-65.7 L/s`), which predicts negative discharge during baseflow (`USGS < 1,316 L/s`). The **zero-intercept model** (`slope = 0.0478`) stays positive across all flows and fits the May baseflow measurements (`5/21` and `5/22`) much more closely.
+- **`gcp` ($n = 2$)**: With only 2 slug measurements (`5/28` and `9/16`), an unconstrained linear fit has 0 residual degrees of freedom ($R^2 = 1$ trivially). Using the downstream Big Papio gage at Fort Street (`06610732`) yields an intercept near zero (`-0.42 L/s`), whereas the upstream Bennington gage (`06610720`) yields `-9.47 L/s`. Adding more `gcp` slugs across intermediate flows will allow proper uncertainty estimation and a two-gage (`up + down`) model.
+- **`elm-school` ($n = 2$)**: The `9/25/26` measurement (`19.7 L/s`) was lower than `9/16/26` (`34.6 L/s`) even though USGS Ak-Sar-Ben discharge was nearly $4\times$ higher on `9/25/26`, giving a **negative slope** (`-0.00096`) in the unconstrained fit and a **negative power-law exponent** ($b \approx -0.43$) in the log-log fit. That negative exponent inverts the continuous log-log hydrograph (predicting high flow during USGS baseflow and low flow during storms). Additional slug measurements at `elm-school` are needed before using a continuous model for this site.
+:::
+
+## Regression Plots
+
+```{r}
+#| label: plot-regressions
+#| fig-width: 9
+#| fig-height: 4
+
+pred_grid <- matched |>
+  group_by(location, usgs_site) |>
+  summarise(
+    q_min = 0,
+    q_max = max(usgs_q_ls) * 1.05,
+    .groups = "drop"
+  ) |>
+  rowwise() |>
+  mutate(usgs_q_ls = list(seq(q_min, q_max, length.out = 100))) |>
+  unnest(usgs_q_ls) |>
+  left_join(select(model_table, location, mod_int, mod_noint, mod_log, smear_log), by = "location") |>
+  rowwise() |>
+  mutate(
+    pred_int   = predict(mod_int, newdata = tibble(usgs_q_ls = usgs_q_ls)),
+    pred_noint = predict(mod_noint, newdata = tibble(usgs_q_ls = usgs_q_ls)),
+    pred_log   = if_else(
+      usgs_q_ls > 0,
+      smear_log * 10^predict(mod_log, newdata = tibble(usgs_q_ls = usgs_q_ls)),
+      0
+    )
+  ) |>
+  ungroup() |>
+  pivot_longer(c(pred_int, pred_noint, pred_log), names_to = "model_type", values_to = "pred_q") |>
+  mutate(model_type = recode(model_type,
+    pred_int   = "lm(Q_site ~ Q_USGS)",
+    pred_noint = "lm(Q_site ~ 0 + Q_USGS)",
+    pred_log   = "Power-law (log-log)"
+  ))
+
+ggplot(matched, aes(x = usgs_q_ls, y = discharge)) +
+  geom_line(data = pred_grid, aes(y = pred_q, color = model_type, linetype = model_type), linewidth = 0.8) +
+  geom_point(size = 2.8) +
+  facet_wrap(~ location, scales = "free") +
+  labs(
+    title = "Calculated Site Discharge vs. Paired USGS Discharge",
+    x = "USGS Discharge (L/s)",
+    y = "Site Discharge (L/s)",
+    color = "Model",
+    linetype = "Model"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+# 4. Continuous Discharge Prediction
+
+We apply the **zero-intercept linear model** (`lm(discharge ~ 0 + usgs_q_ls)`) as the primary continuous series in the hydrograph below, and save predictions from all three models (`pred_noint_ls`, `pred_int_ls`, and `pred_log_ls`) to `modeled_discharge.csv` for comparison.
+
+```{r}
+#| label: predict-continuous
+#| message: false
+
+continuous_q <- usgs |>
+  inner_join(
+    model_table |> select(location, usgs_site, mod_int, mod_noint, mod_log, smear_log),
+    by = c("site_no" = "usgs_site"),
+    relationship = "many-to-many"
+  ) |>
+  group_by(location) |>
+  mutate(
+    pred_int_ls   = predict(mod_int[[1]], newdata = tibble(usgs_q_ls = q_usgs_ls)),
+    pred_noint_ls = predict(mod_noint[[1]], newdata = tibble(usgs_q_ls = q_usgs_ls)),
+    pred_log_ls   = if_else(
+      q_usgs_ls > 0,
+      smear_log[[1]] * 10^predict(mod_log[[1]], newdata = tibble(usgs_q_ls = q_usgs_ls)),
+      0
+    )
+  ) |>
+  ungroup() |>
+  select(location, usgs_site = site_no, dt_logger, dt_utc, usgs_q_ls = q_usgs_ls, pred_noint_ls, pred_int_ls, pred_log_ls)
+
+write_csv(continuous_q, MODELED_OUT)
+
+continuous_q |>
+  group_by(location, usgs_site) |>
+  summarise(
+    n_points        = n(),
+    start           = min(dt_logger),
+    end             = max(dt_logger),
+    median_noint_ls = round(median(pred_noint_ls), 2),
+    max_noint_ls    = round(max(pred_noint_ls), 2),
+    median_log_ls   = round(median(pred_log_ls), 2),
+    max_log_ls      = round(max(pred_log_ls), 2),
+    .groups         = "drop"
+  ) |>
+  knitr::kable()
+```
+
+```{r}
+#| label: plot-hydrograph
+#| fig-width: 10
+#| fig-height: 7
+
+continuous_long <- continuous_q |>
+  select(location, dt_logger, pred_noint_ls, pred_log_ls) |>
+  pivot_longer(
+    c(pred_noint_ls, pred_log_ls),
+    names_to = "model_type",
+    values_to = "pred_ls"
+  ) |>
+  mutate(model_type = recode(model_type,
+    pred_noint_ls = "Zero-intercept linear",
+    pred_log_ls   = "Power-law (log-log)"
+  )) |>
+  filter(pred_ls > 0)
+
+hydro_notes <- model_table |>
+  filter(power_b < 0 | n < 3) |>
+  mutate(
+    dt_logger = min(continuous_long$dt_logger),
+    label = if_else(
+      power_b < 0,
+      paste0("Note: n = ", n, " with negative slope (b = ", round(power_b, 2), ") inverts log-log curve"),
+      paste0("Note: n = ", n, " (preliminary fit; more slugs needed)")
+    )
+  )
+
+ggplot(continuous_long, aes(x = dt_logger, y = pred_ls, color = model_type)) +
+  geom_line(linewidth = 0.45, alpha = 0.8) +
+  geom_point(data = matched, aes(x = mid_dt, y = discharge), inherit.aes = FALSE, color = "#d95f02", size = 2.5) +
+  geom_label(
+    data = hydro_notes,
+    aes(x = dt_logger, y = Inf, label = label),
+    inherit.aes = FALSE,
+    hjust = 0, vjust = 1.15, size = 3, fill = "white", alpha = 0.85, label.size = 0.2
+  ) +
+  scale_y_log10() +
+  facet_wrap(~ location, ncol = 1, scales = "free_y") +
+  labs(
+    title = "Modeled Continuous Discharge (Log10 Scale)",
+    subtitle = "Lines: 5-15 min modeled discharge | Orange points: salt-slug measurements",
+    x = "Date (GMT-05:00)",
+    y = "Discharge (L/s, log10 scale)",
+    color = "Model"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
