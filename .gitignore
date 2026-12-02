@@ -1,56 +1,21 @@
-<<<<<<< HEAD
-# History files
+# macOS & Office temp files
+.DS_Store
+~$*
+
+# R & RStudio
 .Rhistory
 .Rapp.history
-
-# Session Data files
 .RData
 .RDataTmp
-
-# User-specific files
 .Ruserdata
-
-# Example code in package build process
-*-Ex.R
-
-# Output files from R CMD build
-/*.tar.gz
-
-# Output files from R CMD check
-/*.Rcheck/
-
-# RStudio files
 .Rproj.user/
-
-# produced vignettes
-vignettes/*.html
-vignettes/*.pdf
-
-# OAuth2 token, see https://github.com/hadley/httr/releases/tag/v0.3
+.Renviron
 .httr-oauth
 
-# knitr and R markdown default cache directories
+# Quarto & R Markdown caches/support dirs
+.quarto/
 *_cache/
 /cache/
-
-# Temporary files created by R markdown
+*_files/
 *.utf8.md
 *.knit.md
-
-# R Environment Variables
-.Renviron
-
-# pkgdown site
-docs/
-
-# translation temp files
-po/*~
-
-# RStudio Connect folder
-rsconnect/
-=======
-.Rproj.user
-.Rhistory
-.RData
-.Ruserdata
->>>>>>> master

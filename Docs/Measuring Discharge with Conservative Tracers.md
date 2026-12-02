@@ -28,7 +28,7 @@
 	1. This ensures all NaCl mass gets into stream
 6. Wait for injection to completely pass the downstream location (stream concentration returns to ambient conditions)
 	1. Bringing a handheld conductivity logger into the field is an easy way to tell if the stream has returned to ambient conditions
-7. The data collection is now done, and can be processed using [Excel](file:/~/Desktop/School/MS/Thesis/Research/Discharge/tracer_discharge.xlsx)
+7. The data collection is now done, and can be processed using [Excel](../Data/tracer_discharge.xlsx)
 
 
 

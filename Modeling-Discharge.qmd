@@ -36,14 +36,19 @@ library(ggplot2)
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-KEY_FILE        <- "discharge.csv"
-USGS_CACHE_FILE <- "data/usgs_uv_discharge.csv"
-MODELED_OUT     <- "modeled_discharge.csv"
+KEY_FILE        <- "Data/discharge.csv"
+USGS_CACHE_FILE <- "Data/Cache/usgs_uv_discharge.csv"
+BARO_CACHE_FILE <- "Data/Cache/koma_baro.csv"
+PRESSURE_DIR    <- "Data/Pressure"
+MODELED_OUT     <- "Data/modeled_discharge.csv"
+WATER_LEVEL_OUT <- "Data/water_level.csv"
 REFRESH_USGS    <- FALSE          # Set TRUE to re-download from NWIS
+REFRESH_BARO    <- FALSE          # Set TRUE to re-download KOMA barometric pressure
 START_DATE      <- "2026-05-01"
 END_DATE        <- "2026-10-31"
 LOGGER_TZ       <- "Etc/GMT+5"    # Matches HOBO GMT-05:00 timestamps
 CFS_TO_LS       <- 28.3168466     # 1 ft^3/s = 28.3168466 L/s
+SITE_ELEV_M     <- 330            # Approximate Elmwood Park elevation (m) for KOMA pressure adjustment
 
 USGS_SITES <- c(
   elmwood  = "06610765",
@@ -120,13 +125,56 @@ usgs |>
     .groups = "drop"
   ) |>
   knitr::kable()
+
+# Load KOMA barometric pressure and compute water depth for Pressure/ loggers
+if (REFRESH_BARO || !file.exists(BARO_CACHE_FILE)) {
+  dir.create(dirname(BARO_CACHE_FILE), showWarnings = FALSE, recursive = TRUE)
+  baro_url <- paste0(
+    "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=KOMA&data=alti",
+    "&year1=2026&month1=6&day1=4&year2=2026&month2=10&day2=13",
+    "&tz=Etc%2FGMT%2B5&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3"
+  )
+  download.file(baro_url, BARO_CACHE_FILE, quiet = TRUE)
+}
+
+baro <- read_csv(BARO_CACHE_FILE, col_types = cols(valid = col_character()), show_col_types = FALSE) |>
+  mutate(
+    alti      = suppressWarnings(as.numeric(alti)),
+    dt        = ymd_hm(valid, tz = LOGGER_TZ),
+    p_atm_kpa = alti * 3.386389 * (1 - 2.25577e-5 * SITE_ELEV_M)^5.25588
+  ) |>
+  filter(!is.na(p_atm_kpa), !is.na(dt))
+
+read_pressure_logger <- function(path, site_name, baro_df = baro) {
+  raw <- read_csv(path, show_col_types = FALSE)
+  tibble(
+    location  = site_name,
+    dt_logger = parse_date_time(raw[[2]], orders = c("mdy HM", "mdY HMS"), tz = LOGGER_TZ),
+    temp_c    = as.numeric(raw[[3]]),
+    p_abs_kpa = as.numeric(raw[[4]])
+  ) |>
+    filter(!is.na(dt_logger), !is.na(p_abs_kpa)) |>
+    mutate(
+      p_atm_kpa    = approx(as.numeric(baro_df$dt), baro_df$p_atm_kpa, xout = as.numeric(dt_logger), rule = 2)$y,
+      p_gauge_kpa  = p_abs_kpa - p_atm_kpa,
+      depth_m      = p_gauge_kpa / 9.80665,
+      is_submerged = depth_m > 0
+    )
+}
+
+water_level <- bind_rows(
+  read_pressure_logger(file.path(PRESSURE_DIR, "elm-bridge_pressure.csv"), "elm-bridge"),
+  read_pressure_logger(file.path(PRESSURE_DIR, "elm-school_pressure.csv"), "elm-school")
+)
+
+write_csv(water_level, WATER_LEVEL_OUT)
 ```
 
-# 2. Match Slug Windows to USGS Discharge
+# 2. Match Slug Windows to USGS Discharge & Local Pressure
 
-For each slug injection in `discharge.csv`, we compute the mean USGS discharge over `[slug_start, slug_end]` (in `Etc/GMT+5`, converted to UTC to match USGS timestamps). Each site is paired with its designated reference gage:
+For each slug injection in `discharge.csv`, we compute the mean USGS discharge over `[slug_start, slug_end]` (with a `+30 min` travel-time lag at `elm-bridge` based on cross-correlation with `06610765`) and pair any overlapping 15-minute barometrically compensated water depth (`depth_m`) from `Pressure/`. Each site is paired with its designated reference gage:
 
-- `elm-bridge` and `elm-school` $\rightarrow$ `06610765` (Ak-Sar-Ben)
+- `elm-bridge` (`+30 min` lag) and `elm-school` $\rightarrow$ `06610765` (Ak-Sar-Ben)
 - `gcp` $\rightarrow$ `06610732` (Fort Street, downstream) and `06610720` (Bennington, upstream)
 
 ```{r}
@@ -140,23 +188,33 @@ mean_usgs_in_window <- function(site_id, t_start, t_end, usgs_df = usgs) {
   mean(vals, na.rm = TRUE)
 }
 
+mean_depth_in_window <- function(site_name, t_start, t_end, wl_df = water_level) {
+  vals <- wl_df |>
+    filter(location == site_name, dt_logger >= t_start - minutes(15), dt_logger <= t_end + minutes(15)) |>
+    pull(depth_m)
+  if (length(vals) == 0) return(NA_real_)
+  mean(vals, na.rm = TRUE)
+}
+
 site_gage_map <- tibble(
-  location = c("elm-bridge", "elm-school", "gcp"),
-  usgs_site = c(USGS_SITES[["elmwood"]], USGS_SITES[["elmwood"]], USGS_SITES[["gcp_down"]])
+  location  = c("elm-bridge", "elm-school", "gcp"),
+  usgs_site = c(USGS_SITES[["elmwood"]], USGS_SITES[["elmwood"]], USGS_SITES[["gcp_down"]]),
+  lag_min   = c(30, 0, 0)
 )
 
 matched <- slug_q |>
   left_join(site_gage_map, by = "location") |>
   rowwise() |>
   mutate(
-    usgs_q_ls      = mean_usgs_in_window(usgs_site, start_dt, end_dt),
-    usgs_gcp_up_ls = mean_usgs_in_window(USGS_SITES[["gcp_up"]], start_dt, end_dt)
+    usgs_q_ls      = mean_usgs_in_window(usgs_site, start_dt + minutes(lag_min), end_dt + minutes(lag_min)),
+    usgs_gcp_up_ls = mean_usgs_in_window(USGS_SITES[["gcp_up"]], start_dt, end_dt),
+    depth_m        = mean_depth_in_window(location, start_dt, end_dt)
   ) |>
   ungroup()
 
 matched |>
-  select(location, date, sample_id, discharge, usgs_site, usgs_q_ls, usgs_gcp_up_ls) |>
-  mutate(across(where(is.numeric), ~ round(.x, 2))) |>
+  select(location, date, sample_id, discharge, usgs_site, usgs_q_ls, depth_m, usgs_gcp_up_ls) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3))) |>
   knitr::kable()
 ```
 
@@ -181,8 +239,16 @@ fit_site_models <- function(df) {
   s_log   <- summary(mod_log)
   smear   <- mean(10^residuals(mod_log))
 
+  df_p <- df |> filter(!is.na(depth_m), depth_m > 0)
+  n_p  <- nrow(df_p)
+  mod_stage   <- if (n_p >= 2) lm(log10(discharge) ~ log10(depth_m), data = df_p) else NULL
+  r2_stage    <- if (!is.null(mod_stage)) summary(mod_stage)$r.squared else NA_real_
+  smear_stage <- if (!is.null(mod_stage)) mean(10^residuals(mod_stage)) else NA_real_
+  mod_multi   <- if (n_p >= 3) lm(discharge ~ usgs_q_ls + depth_m, data = df_p) else NULL
+
   tibble(
     n             = nrow(df),
+    n_pressure    = n_p,
     intercept     = coef(mod_int)[["(Intercept)"]],
     slope_int     = coef(mod_int)[["usgs_q_ls"]],
     r2_int        = s_int$r.squared,
@@ -194,20 +260,24 @@ fit_site_models <- function(df) {
     power_b       = coef(mod_log)[["log10(usgs_q_ls)"]],
     r2_log        = s_log$r.squared,
     smear_log     = smear,
+    r2_stage      = r2_stage,
+    smear_stage   = smear_stage,
     mod_int       = list(mod_int),
     mod_noint     = list(mod_noint),
-    mod_log       = list(mod_log)
+    mod_log       = list(mod_log),
+    mod_stage     = list(mod_stage),
+    mod_multi     = list(mod_multi)
   )
 }
 
 model_table <- matched |>
-  group_by(location, usgs_site) |>
+  group_by(location, usgs_site, lag_min) |>
   group_modify(~ fit_site_models(.x)) |>
   ungroup()
 
 model_table |>
-  select(-mod_int, -mod_noint, -mod_log) |>
-  mutate(across(where(is.numeric) & !matches("^n$"), ~ round(.x, 4))) |>
+  select(-mod_int, -mod_noint, -mod_log, -mod_stage, -mod_multi) |>
+  mutate(across(where(is.numeric) & !matches("^n$|^n_pressure$|^lag_min$"), ~ round(.x, 4))) |>
   knitr::kable()
 ```
 
@@ -279,9 +349,14 @@ We apply the **zero-intercept linear model** (`lm(discharge ~ 0 + usgs_q_ls)`) a
 
 continuous_q <- usgs |>
   inner_join(
-    model_table |> select(location, usgs_site, mod_int, mod_noint, mod_log, smear_log),
+    model_table |> select(location, usgs_site, lag_min, n_pressure, mod_int, mod_noint, mod_log, smear_log, mod_stage, smear_stage, mod_multi),
     by = c("site_no" = "usgs_site"),
     relationship = "many-to-many"
+  ) |>
+  mutate(dt_logger = dt_logger - minutes(lag_min)) |>
+  left_join(
+    water_level |> select(location, dt_logger, depth_m, is_submerged),
+    by = c("location", "dt_logger")
   ) |>
   group_by(location) |>
   mutate(
@@ -291,10 +366,39 @@ continuous_q <- usgs |>
       q_usgs_ls > 0,
       smear_log[[1]] * 10^predict(mod_log[[1]], newdata = tibble(usgs_q_ls = q_usgs_ls)),
       0
+    ),
+    pred_stage_ls = if (!is.null(mod_stage[[1]])) {
+      if_else(
+        !is.na(depth_m) & is_submerged,
+        smear_stage[[1]] * 10^predict(mod_stage[[1]], newdata = tibble(depth_m = if_else(!is.na(depth_m) & depth_m > 0, depth_m, 1))),
+        NA_real_
+      )
+    } else {
+      NA_real_
+    },
+    pred_multi_ls = if (!is.null(mod_multi[[1]])) {
+      if_else(
+        !is.na(depth_m) & is_submerged,
+        predict(mod_multi[[1]], newdata = tibble(usgs_q_ls = q_usgs_ls, depth_m = coalesce(depth_m, 0))),
+        NA_real_
+      )
+    } else {
+      NA_real_
+    },
+    # Use local stage-discharge when >= 3 submerged pressure-matched slugs exist & sensor is submerged;
+    # otherwise fall back to the zero-intercept USGS index-gage model.
+    pred_hybrid_ls = if_else(
+      n_pressure[[1]] >= 3 & !is.na(pred_stage_ls) & pred_stage_ls > 0,
+      pred_stage_ls,
+      pred_noint_ls
     )
   ) |>
   ungroup() |>
-  select(location, usgs_site = site_no, dt_logger, dt_utc, usgs_q_ls = q_usgs_ls, pred_noint_ls, pred_int_ls, pred_log_ls)
+  select(
+    location, usgs_site = site_no, dt_logger, dt_utc, usgs_q_ls = q_usgs_ls,
+    depth_m, is_submerged, pred_noint_ls, pred_int_ls, pred_log_ls,
+    pred_stage_ls, pred_multi_ls, pred_hybrid_ls
+  )
 
 write_csv(continuous_q, MODELED_OUT)
 
@@ -308,6 +412,8 @@ continuous_q |>
     max_noint_ls    = round(max(pred_noint_ls), 2),
     median_log_ls   = round(median(pred_log_ls), 2),
     max_log_ls      = round(max(pred_log_ls), 2),
+    median_stage_ls = round(median(pred_stage_ls, na.rm = TRUE), 2),
+    max_stage_ls    = if (all(is.na(pred_stage_ls))) NA_real_ else round(max(pred_stage_ls, na.rm = TRUE), 2),
     .groups         = "drop"
   ) |>
   knitr::kable()
@@ -319,17 +425,18 @@ continuous_q |>
 #| fig-height: 7
 
 continuous_long <- continuous_q |>
-  select(location, dt_logger, pred_noint_ls, pred_log_ls) |>
+  select(location, dt_logger, pred_noint_ls, pred_log_ls, pred_stage_ls) |>
   pivot_longer(
-    c(pred_noint_ls, pred_log_ls),
+    c(pred_noint_ls, pred_log_ls, pred_stage_ls),
     names_to = "model_type",
     values_to = "pred_ls"
   ) |>
   mutate(model_type = recode(model_type,
-    pred_noint_ls = "Zero-intercept linear",
-    pred_log_ls   = "Power-law (log-log)"
+    pred_noint_ls = "Zero-intercept linear (USGS)",
+    pred_log_ls   = "Power-law (USGS log-log)",
+    pred_stage_ls = "Stage-discharge (depth_m)"
   )) |>
-  filter(pred_ls > 0)
+  filter(!is.na(pred_ls), pred_ls > 0)
 
 hydro_notes <- model_table |>
   filter(power_b < 0 | n < 3) |>
@@ -359,6 +466,85 @@ ggplot(continuous_long, aes(x = dt_logger, y = pred_ls, color = model_type)) +
     x = "Date (GMT-05:00)",
     y = "Discharge (L/s, log10 scale)",
     color = "Model"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+# 5. Water Level from Pressure Loggers
+
+For `elm-bridge` and `elm-school`, we convert 15-minute absolute pressure (`kPa`) in `Pressure/` to water depth (`m`) using hourly barometric pressure from Omaha Eppley Airfield (`KOMA`, adjusted to `r SITE_ELEV_M` m elevation):
+
+$$P_{\text{gauge}} = P_{\text{abs}} - P_{\text{atm}}, \qquad \text{depth (m)} = \frac{P_{\text{gauge}}\text{ (kPa)}}{9.80665}$$
+
+```{r}
+#| label: water-level-summary
+
+water_level |>
+  group_by(location) |>
+  summarise(
+    n_points      = n(),
+    start         = min(dt_logger),
+    end           = max(dt_logger),
+    pct_submerged = round(100 * mean(is_submerged), 1),
+    min_m         = round(min(depth_m), 3),
+    median_m      = round(median(depth_m), 3),
+    max_m         = round(max(depth_m), 3),
+    .groups       = "drop"
+  ) |>
+  knitr::kable()
+```
+
+```{r}
+#| label: plot-water-level
+#| fig-width: 10
+#| fig-height: 5.5
+
+slug_all_elm <- matched |>
+  filter(location %in% c("elm-bridge", "elm-school"))
+
+slug_wl <- slug_all_elm |>
+  filter(!is.na(depth_m))
+
+water_level_plot <- water_level |>
+  group_by(location) |>
+  arrange(dt_logger) |>
+  mutate(
+    # Light 1.25-hr (5-point) centered rolling mean to remove hourly barometric step jitter
+    depth_smooth_m = as.numeric(stats::filter(depth_m, rep(1 / 5, 5), sides = 2)),
+    depth_smooth_m = coalesce(depth_smooth_m, depth_m),
+    status = if_else(depth_smooth_m > 0, "Submerged (> 0 m)", "Likely out of water (<= 0 m)")
+  ) |>
+  ungroup()
+
+wl_notes <- tibble(
+  location  = c("elm-bridge", "elm-school"),
+  dt_logger = min(slug_all_elm$mid_dt),
+  label     = c(
+    "5/21 & 5/22 slugs occurred before 6/4 logger deployment",
+    "Periodically out of water at baseflow (42.2% <= 0 m); storm peaks captured"
+  )
+)
+
+ggplot(water_level_plot, aes(x = dt_logger, y = depth_smooth_m)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40", linewidth = 0.4) +
+  geom_vline(data = slug_all_elm, aes(xintercept = mid_dt), linetype = "dotted", color = "#d95f02", linewidth = 0.6) +
+  geom_line(aes(color = status, group = 1), linewidth = 0.6, alpha = 0.9) +
+  geom_point(data = slug_wl, aes(x = mid_dt, y = depth_m), inherit.aes = FALSE, color = "#d95f02", size = 2.8) +
+  geom_label(
+    data = wl_notes,
+    aes(x = dt_logger, y = Inf, label = label),
+    inherit.aes = FALSE,
+    hjust = 0, vjust = 1.15, size = 3, fill = "white", alpha = 0.85, label.size = 0.2
+  ) +
+  scale_color_manual(values = c("Submerged (> 0 m)" = "#1b9e77", "Likely out of water (<= 0 m)" = "#b2182b")) +
+  facet_wrap(~ location, ncol = 1, scales = "free_y") +
+  labs(
+    title = "Barometrically Compensated Water Level (Elmwood Park)",
+    subtitle = "Smoothed 15-min depth (5-pt rolling mean) | Dotted lines & orange points: salt slugs | Red: <= 0 m",
+    x = "Date (GMT-05:00)",
+    y = "Water Depth (m)",
+    color = "Sensor Status"
   ) +
   theme_minimal() +
   theme(legend.position = "bottom")

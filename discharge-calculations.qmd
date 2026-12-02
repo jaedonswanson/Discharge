@@ -31,8 +31,8 @@ library(tibble)
 # ---------------------------------------------------------------------------
 # Configuration — edit these values to change paths, timezone, or calibration
 # ---------------------------------------------------------------------------
-SLUGS_DIR       <- "Slugs"          # Folder containing exported HOBO *.csv files
-KEY_FILE        <- "discharge.csv"  # Key table (inputs read from & results written back here)
+SLUGS_DIR       <- "Data/Slugs"     # Folder containing exported HOBO *.csv files
+KEY_FILE        <- "Data/discharge.csv" # Key table (inputs read from & results written back here)
 LOGGER_TZ       <- "Etc/GMT+5"      # Fixed UTC-5 matching HOBO "GMT-05:00" header (POSIX sign is inverted)
 COND_PER_MG_L   <- 2                # Calibration from tracer_discharge.xlsx: conc (mg/L) = cond (uS/cm) / 2
 OUTPUT_DECIMALS <- 4                # Rounding precision for modal_v_ms and discharge written to KEY_FILE
